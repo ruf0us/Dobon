@@ -1,0 +1,11 @@
+{
+  "name": "dobon",
+  "version": "0.1.0",
+  "description": "ブラウザで遊べる「ドボン」カードゲーム（人間1＋AI3）",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/rng.test.js tests/rules.test.js tests/game.test.js tests/scoring.test.js tests/matchstats.test.js tests/simulation.test.js",
+    "start": "npx --yes serve -l 8080 ."
+  }
+}
