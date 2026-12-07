@@ -20,19 +20,38 @@ import { createShizuka } from './ai/aiShizuka.js';
 import { createPom } from './ai/aiPom.js';
 import { createCardElement, createFaceDownCard, cardHtml, rankLabel } from './ui/cards.js';
 import { pickLine } from './ui/dialogue.js';
+import {
+  initSound,
+  setSoundEnabled,
+  isSoundEnabled,
+  unlockAudio,
+  sfxPlay,
+  sfxDeal,
+  sfxDraw,
+  sfxDubonCall,
+  sfxGaeshiCall,
+  sfxAccent,
+} from './audio.js';
 
-// AI アイデンティティ: 席割り当てはマッチごとにランダム。アバター・名前・セリフはアイデンティティに紐づく。
+// AI アイデンティティ: 席割り当てはマッチごとにランダム。アバター・名前・セリフ・声（TTS）はアイデンティティに紐づく。
 const HUMAN_AVATAR = '🧑';
 const AI_IDENTITIES = [
-  { name: 'アツ', avatar: '😡', create: createAtsu },
-  { name: '静香', avatar: '🤓', create: createShizuka },
-  { name: 'ポム', avatar: '😊', create: createPom },
+  { name: 'アツ', avatar: '😡', voice: 'male', pitch: 1.35, create: createAtsu },
+  { name: '静香', avatar: '🤓', voice: 'female', pitch: 1.0, create: createShizuka },
+  { name: 'ポム', avatar: '😊', voice: 'male', pitch: 0.85, create: createPom },
 ];
 
 /** シート→アバター（シート0は人間、1〜3はマッチのAI席割り当てに従う） */
 function avatarForSeat(seat) {
   if (seat === 0) return HUMAN_AVATAR;
   return AI_IDENTITIES[controller.aiIdentityBySeat[seat]].avatar;
+}
+
+/** シート→TTS 音声の指定（AI のアイデンティティ情報の voice・pitch。人間は null） */
+function voiceHintForSeat(seat) {
+  if (seat === 0 || !controller) return null;
+  const ident = AI_IDENTITIES[controller.aiIdentityBySeat[seat]];
+  return ident ? { voice: ident.voice, pitch: ident.pitch } : null;
 }
 
 const dom = {};
@@ -443,12 +462,23 @@ function showSettingsOverlay() {
       `<label>ドボン返し有効時間: <span id="set-window-label">${sec}</span> 秒</label>` +
       `<input type="range" id="set-window" min="1" max="10" step="1" value="${sec}">` +
       `</div>` +
+      `<div class="setting-row">` +
+      `<label>サウンドエフェクト</label>` +
+      `<label><input type="checkbox" id="set-sound" ${isSoundEnabled() ? 'checked' : ''}> 有効</label>` +
+      `</div>` +
+      `<p class="setting-note">OFF にすると効果音なしに戻ります。Mキー／ヘッダーの🔊ボタンでも即切替できます。</p>` +
       `<div class="overlay-actions"><button class="btn btn-primary" id="btn-settings-close">閉じる</button></div>`,
   );
   const slider = document.getElementById('set-window');
   slider.addEventListener('input', () => {
     settings.dubonWindowMs = parseInt(slider.value, 10) * 1000;
     document.getElementById('set-window-label').textContent = slider.value;
+  });
+  const soundCb = document.getElementById('set-sound');
+  soundCb.addEventListener('change', () => {
+    setSoundEnabled(soundCb.checked);
+    if (soundCb.checked) unlockAudio();
+    updateSoundButton();
   });
   document.getElementById('btn-settings-close').addEventListener('click', hideOverlay);
 }
@@ -541,6 +571,7 @@ class Controller {
       const card = game.players[seat].hand[dealView.counts[seat]];
       const isHuman = seat === game.humanSeat;
       const flyEl = isHuman ? createCardElement(card) : createFaceDownCard();
+      sfxDeal();
       flyCard(
         dom.deckPile.getBoundingClientRect(),
         dom.seats[seat].getBoundingClientRect(),
@@ -679,6 +710,7 @@ class Controller {
         onPlayEvent(this, seat, action.card);
       } else {
         game.draw(seat);
+        sfxDraw();
         const line = pickLine(ai.name, 'draw');
         addLog(`${game.players[seat].name} が引いた${line ? `「${line}」` : ''}`);
       }
@@ -739,6 +771,7 @@ class Controller {
     }
     try {
       game.draw(seat);
+      sfxDraw();
       this.inputEnabled = false;
       addLog('あなたが引いた');
       this.afterStateChange();
@@ -814,6 +847,10 @@ class Controller {
     setStatus('ドボン！');
     const callers = Array.isArray(game.pendingDubons) ? game.pendingDubons : [];
     for (const s of callers) showCallBubble(s);
+    // AI の宣言は TTS コール＋決め音（AIごとの声）、人間の宣言は決め音のみ（吹き出し/ログがフィードバック）
+    const aiCaller = callers.find((s) => s !== game.humanSeat);
+    if (aiCaller !== undefined) sfxDubonCall(voiceHintForSeat(aiCaller));
+    else sfxAccent();
     this.addTimer(setTimeout(() => this.runDubonWindow(), 500));
   }
 
@@ -839,6 +876,7 @@ class Controller {
         const line = pickLine(this.ais[fo].name, 'gaeshi');
         addLog(`${game.players[fo].name} がドボン返し！${line ? `「${line}」` : ''}`, true);
         showCallBubble(fo, '返し！', 'gaeshi');
+        sfxGaeshiCall(voiceHintForSeat(fo));
         setStatus('返し！');
       } catch (e) {
         /* 無視 */
@@ -875,6 +913,7 @@ class Controller {
           game.callGaeshi(fo);
           addLog('あなたがドボン返し！', true);
           showCallBubble(fo, '返し！', 'gaeshi');
+          sfxAccent();
           setStatus('返し！');
         } catch (e) {
           /* 無視 */
@@ -959,6 +998,7 @@ class Controller {
 // ---------- 行動ログ（セリフ含む） ----------
 
 function onPlayEvent(ctrl, seat, card) {
+  sfxPlay(); // 札を出す音
   const game = ctrl.game;
   const p = game.players[seat];
   let msg = `${p.name} が ${cardLabel(card)} を出した`;
@@ -988,7 +1028,25 @@ function showScreen(name) {
   dom.screenTable.classList.toggle('hidden', name !== 'table');
 }
 
+/** サウンドの即切替（Mキー／ヘッダーの🔊ボタン）。localStorage に永続化。 */
+function toggleSound() {
+  const on = !isSoundEnabled();
+  setSoundEnabled(on);
+  if (on) unlockAudio();
+  updateSoundButton();
+  const cb = document.getElementById('set-sound');
+  if (cb) cb.checked = on;
+  showToast(on ? 'サウンド: 有効' : 'サウンド: 効果音なし');
+}
+
+/** ヘッダーのサウンドボタンアイコンを更新 */
+function updateSoundButton() {
+  const btn = document.getElementById('btn-sound');
+  if (btn) btn.textContent = isSoundEnabled() ? '🔊' : '🔇';
+}
+
 function startMatch() {
+  unlockAudio(); // ユーザー操作で AudioContext / TTS をアンロック
   showScreen('table');
   const rng = createRng();
   controller = new Controller(rng);
@@ -997,7 +1055,10 @@ function startMatch() {
 
 function init() {
   cacheDom();
+  initSound(); // サウンドマスタースイッチを読み込む（localStorage）
   dom.targetScore.textContent = String(TARGET_SCORE);
+  document.getElementById('btn-sound').addEventListener('click', toggleSound);
+  updateSoundButton();
   document.getElementById('btn-start').addEventListener('click', startMatch);
   document.getElementById('btn-rules').addEventListener('click', showRulesOverlay);
   document.getElementById('btn-settings').addEventListener('click', showSettingsOverlay);
@@ -1006,6 +1067,10 @@ function init() {
   dom.btnDraw.addEventListener('click', () => controller && controller.humanDraw());
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'm' || e.key === 'M') {
+      toggleSound(); // サウンドの即切替
+      return;
+    }
     if (!controller || !controller.game) return;
     if (e.key === 'd' || e.key === 'D') {
       controller.humanDubon();
