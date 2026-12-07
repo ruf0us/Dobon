@@ -62,9 +62,9 @@ export function sfxDeal() {
   cardSfx(0.22, 1.15);
 }
 
-/** 引く音（小） */
+/** 引く音: アタックの遅い「サッ」という音（山札から札をめくる感じ） */
 export function sfxDraw() {
-  cardSfx(0.3, 0.9);
+  swishSfx(0.32);
 }
 
 /** ドボン宣言音: 決め音＋TTS「ドボン！」（AI の宣言用）。voiceHint: {voice, pitch} */
@@ -141,6 +141,39 @@ function cardSfx(vol, pitch) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  } catch {
+    /* 音声エラーは無視 */
+  }
+}
+
+/** 滑る音: フィルターを下へスイープするバンドパスノイズ。線形の遅いアタックと長めの減衰で「サッ」感を出す */
+function swishSfx(vol) {
+  if (!enabled) return;
+  const now = performance.now();
+  if (now - lastCardSfxAt < 45) return;
+  lastCardSfxAt = now;
+  ensureCtx();
+  if (!ctx) return;
+  try {
+    const t = ctx.currentTime;
+    const atk = 0.055; // アタック時間（出し・配牌の「パー」よりゆっくり）
+    const dur = 0.22; // 全体の長さ
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(2200 + Math.random() * 800, t);
+    bp.frequency.exponentialRampToValueAtTime(700, t + dur); // 下へスイープして動きを出す
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + atk); // 遅いアタック
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur); // なめらかな減衰
     src.connect(bp);
     bp.connect(g);
     g.connect(ctx.destination);

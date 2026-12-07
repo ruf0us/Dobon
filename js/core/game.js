@@ -77,11 +77,10 @@ export class Game {
     return R.legalPlays(this.players[seat].hand, this.fieldInfo(), this.lock);
   }
 
-  /** その席が引けるか（手番でのみ。ロック中 or 出せるカードがないとき） */
+  /** その席が引けるか（手番でのみ。出せるカードがあっても引ける＝出す義務はない） */
   canDraw(seat) {
     if (this.phase !== 'turn' || seat !== this.currentSeat) return false;
-    if (this.lock) return true; // ロック下では任意の引きも可
-    return this.legalPlays(seat).length === 0;
+    return true;
   }
 
   /** その席がドボンできるか（場札が出された直後のウィンドウ中のみ。場札の持ち主はドボンできない） */

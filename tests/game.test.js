@@ -59,6 +59,16 @@ test('手札2枚以上: 通常の出札動作は変わらない', () => {
   assert.strictEqual(game.players[0].hand.length, 1);
 });
 
+test('ルール変更: 出せるカードがあっても引ける（出す義務はない）', () => {
+  const game = makeTurnGame([card(1, 7), card(0, 5)]);
+  assert.strictEqual(game.legalPlays(0).length, 2);
+  assert.ok(game.canDraw(0)); // canDraw は legalPlays を見ない
+  game.deck = [card(2, 9)];
+  game.draw(0);
+  assert.strictEqual(game.players[0].hand.length, 3); // 2枚＋引いた1枚
+  assert.strictEqual(game.currentSeat, 1); // 手番は進む
+});
+
 // ---- ドボンウィンドウの回帰テスト ----
 // ドボンは「場札が出された直後から、次の人がアクション（出す／引く）を起こす
 // まで」のウィンドウ中のみ可能。その場札を出した人以外は誰でもドボンできる。

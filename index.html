@@ -2,8 +2,15 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ドボン — カードゲーム</title>
+  <meta name="theme-color" content="#14281c" />
+  <!-- ホーム画面に追加するとブラウザUIなし（standalone）で起動できる PWA 対応 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ドボン" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -25,7 +32,7 @@
     <!-- テーブル（本体） -->
     <section id="screen-table" class="screen hidden">
       <header id="top-bar">
-        <div id="match-info">目標 <span id="target-score"></span> 点（最低点で優勝）</div>
+        <div id="match-info"><span id="target-score"></span>点で終了</div>
         <div id="direction-indicator" title="手番の向き"></div>
         <button id="btn-sound" class="btn btn-small" title="サウンド切替 (M)">🔊</button>
         <button id="btn-rules-table" class="btn btn-small">ルール</button>

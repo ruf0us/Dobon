@@ -16,12 +16,23 @@
 
 * { box-sizing: border-box; }
 
+html {
+  /* 単色の下地: PWA全画面で body の箱の下（ホームインジケーター領域など）に
+     白帯が出てもグラデーション外縁と同色（felt-3）で馴染ませる */
+  background-color: var(--felt-3);
+}
+
 html, body {
   margin: 0;
   padding: 0;
   height: 100%;
   font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
   color: var(--text);
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh; /* PWA全画面では画面高さまで引き伸ばす */
   background: radial-gradient(ellipse at center, var(--felt-1) 0%, var(--felt-2) 55%, var(--felt-3) 100%);
 }
 
@@ -70,7 +81,7 @@ html, body {
 .btn:disabled { background: #3c4f44; color: #bcccbf; cursor: not-allowed; }
 .btn-primary { background: var(--gold); color: #3a2a00; border-color: var(--gold); font-weight: 700; }
 .btn-primary:hover { background: #ffc94d; }
-.btn-small { padding: 6px 12px; font-size: 13px; }
+.btn-small { padding: 6px 12px; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
 
 .btn-dubon {
   font-size: 20px;
@@ -96,9 +107,10 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   padding: 5px 14px;
+  padding-top: calc(5px + env(safe-area-inset-top, 0px)); /* ノッチ・ステータスバー回避（PWA全画面） */
   background: #14281c;
 }
-#match-info { font-size: 14px; opacity: 0.9; }
+#match-info { font-size: 14px; opacity: 0.9; white-space: nowrap; }
 #direction-indicator {
   font-size: 15px;
   font-weight: 700;
@@ -106,10 +118,12 @@ html, body {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid var(--panel-border);
+  white-space: nowrap;
 }
 
 #table-grid {
   flex: 1;
+  min-height: 0; /* 高さが足りないときグリッド側で縮める（ページ全体のはみ出し防止） */
   display: grid;
   grid-template-areas:
     "top top top"
@@ -343,7 +357,9 @@ html, body {
   min-height: calc(var(--card-h) + 14px);
 }
 .hand .card {
-  margin: 0 -12px;
+  /* 重なりは枚数に応じて自動調整（main.js の fitHandOverlap が --hand-step を設定）。
+     フォールバック38px＝従来の -12px 相当（札62px）。余裕があれば重なりゼロで並ぶ */
+  margin: 0 calc((var(--card-w) - var(--hand-step, 38px)) / -2);
   transition: transform 0.15s, box-shadow 0.15s;
   transform-origin: bottom center;
 }
@@ -365,6 +381,7 @@ html, body {
   justify-content: center;
   gap: 16px;
   padding: 3px 0 2px;
+  padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); /* ホームインジケーター回避（PWA全画面） */
 }
 
 /* ---------- ログ ---------- */
@@ -401,6 +418,7 @@ html, body {
   max-width: 640px;
   width: 100%;
   max-height: 88vh;
+  max-height: 88dvh; /* モバイルのアドレスバーぶんの高さを除外 */
   overflow-y: auto;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
 }
@@ -468,6 +486,7 @@ html, body {
   position: fixed;
   left: 50%;
   bottom: 26px;
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.85);
   color: #fff;
@@ -532,9 +551,15 @@ html, body {
 }
 
 /* ---------- レスポンシブ（モバイル） ---------- */
+/* 縦はみ出し防止: パネル・場・ hand・コントロールを全体的に詰める（iPhone XR 等の実機高さに収める） */
 @media (max-width: 640px) {
-  :root { --card-w: 48px; --card-h: 68px; }
+  :root { --card-w: 46px; --card-h: 64px; }
   .game-title { font-size: 48px; }
+  .title-box { padding: 28px 24px; }
+  #top-bar { padding: 4px 10px; padding-top: calc(4px + env(safe-area-inset-top, 0px)); gap: 6px; }
+  #match-info { font-size: 11px; }
+  #direction-indicator { font-size: 12px; padding: 3px 8px; }
+  .btn-small { padding: 4px 8px; font-size: 11px; }
   #table-grid {
     grid-template-areas:
       "top top"
@@ -542,13 +567,36 @@ html, body {
       "center center"
       "bottom bottom";
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 2px;
+    padding: 4px;
   }
-  .seat-panel { min-width: 100px; padding: 4px 6px; }
-  .seat-avatar { font-size: 22px; }
+  .seat-panel { min-width: 92px; padding: 2px 5px; }
+  .seat-avatar { font-size: 19px; }
+  .seat-name { font-size: 12px; margin-top: 2px; }
+  .seat-count { font-size: 11px; }
+  .seat-score { font-size: 12px; }
+  .dealer-mark { font-size: 9px; }
   .seat-top, .seat-left, .seat-right { gap: 2px; }
-  #field-area { min-width: 160px; }
+  .seat-hand-fan .card { margin: 0 -10px; }
+  .seat-hand-out { gap: 6px; }
+  #status-line { font-size: 13px; min-height: 16px; }
+  #center-area { gap: 4px; }
+  #field-area { min-width: 140px; min-height: calc(var(--card-h) * 1.3 + 8px); gap: 8px; }
+  #bottom-center { gap: 10px; }
+  #deck-count { font-size: 12px; }
+  .indicator { font-size: 11px; padding: 2px 6px; }
+  .seat-bottom { gap: 2px; }
+  .seat-bottom .seat-panel { min-width: 150px; }
+  .hand { padding: 2px 0 0; min-height: calc(var(--card-h) + 6px); width: 100%; }
+  .hand .card { margin: 0 calc((var(--card-w) - var(--hand-step, 26px)) / -2); } /* 重なりは枚数に応じて自動調整（main.js の fitHandOverlap） */
+  #controls { gap: 10px; padding: 2px 0; padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+  .btn { padding: 8px 14px; }
+  .btn-dubon { font-size: 16px; padding: 9px 20px; }
   #log-panel { display: none; }
+  /* 縦スクロール防止: アプリ高さをビューポートに固定（100dvh＝アドレスバーぶんの高さを除外）。
+     上の詰めで内容が収まる前提。PC画面は従来どおりページスクロール許可 */
+  #app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 }
 
 /* 狭い画面ではAIファンと場履歴の表示枚数を絞り、横はみ出しを防ぐ */

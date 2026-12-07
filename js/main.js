@@ -233,7 +233,27 @@ function renderHand(game) {
     handEl.appendChild(el);
   });
   seatEl.appendChild(handEl);
+  fitHandOverlap();
 }
+
+/** 手札の重なりを枚数に応じて自動調整（モバイル）: 全カードがコンテナ幅に収まる
+ *  間隔（--hand-step）を計算して設定する。余裕があれば重なりゼロ（間隔＝札幅）で
+ *  配置し、とても大きな手でも最低10px確保して画面内に収める。CSS 側は calc で参照する。 */
+function fitHandOverlap() {
+  const seatEl = dom.seats[0];
+  const handEl = seatEl && seatEl.querySelector('.hand');
+  if (!handEl) return;
+  handEl.style.removeProperty('--hand-step');
+  const n = handEl.children.length;
+  if (n < 2) return;
+  const cardW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-w')) || 46;
+  const avail = (seatEl && seatEl.clientWidth) || handEl.clientWidth; /* 親（グリッドで引き伸ばされる席箱）の幅を測る: 手札箱は重なりで縮むため自己測定だとループする */
+  if (avail <= 0) return;
+  const step = Math.max(10, Math.min((avail - cardW) / (n - 1), cardW));
+  handEl.style.setProperty('--hand-step', step + 'px');
+}
+
+window.addEventListener('resize', fitHandOverlap);
 
 function renderField(game) {
   dom.fieldTop.innerHTML = '';
@@ -435,7 +455,7 @@ function showRulesOverlay() {
       `<p>「ドボン」（またはドボン返し）を最初に宣言した人がそのゲームの勝ちです。誰かが ${TARGET_SCORE} 点に達するとマッチ終了で、<strong>最低点</strong>が優勝します（同点は同時優勝）。</p></div>` +
       `<div class="rules-section"><h3>遊び方</h3><ul>` +
       `<li>各プレイヤーに5枚配り、山札の一番上を開始札として場に出します。</li>` +
-      `<li>手番では、場札と同じ<strong>スートまたは数字</strong>のカードを出すか、出せなければ<strong>引く</strong>。</li>` +
+      `<li>手番では、場札と同じ<strong>スートまたは数字</strong>のカードを出すか、<strong>引く</strong>。出せるカードがあっても<strong>引けます</strong>（出す義務はありません）。</li>` +
       `<li><strong>ドボン</strong>: 場札の数字が、自分の手札全カードの数字の合計に一致したら「ドボン！」と宣言。手札を公開して勝ち、場札の持ち主が負け。</li>` +
       `<li><strong>ドボン返し</strong>: ドボンされた場札の持ち主も合計が一致なら反撃して勝ち！</li>` +
       `<li><strong>ドボンの見送り</strong>: 場札が出されたときドボンできたのにしなかった人、その場札の数字が変わるまでドボンできません。同じ数字の札が続けて出られても不可です。</li>` +
@@ -802,33 +822,35 @@ class Controller {
 
   showSuitPicker() {
     const card = this.pendingEight;
-    const selected = new Set([card ? card.suit : 0]); // 既定: 8 自身のスート
+    const selected = new Set(); // 最初は未選択（最低1つ選ぶまで確定できない）
     const buttons = SUITS.map(
       (s, i) =>
-        `<button class="btn suit-btn ${i === 1 || i === 2 ? 'red' : ''} ${selected.has(i) ? 'selected' : ''}" data-suit="${i}">${s}</button>`,
+        `<button class="btn suit-btn ${i === 1 || i === 2 ? 'red' : ''}" data-suit="${i}">${s}</button>`,
     ).join('');
     showOverlay(
-      `<h2>スートを指定</h2><p>8 を出しました。次のプレイヤーが従うスートを選んでください（複数選択可）。</p>` +
+      `<h2>スートを指定</h2><p>8 を出しました。次のプレイヤーが従うスートを選んでください（複数選択可・最低1つ）。</p>` +
         `<div class="suit-picker">${buttons}</div>` +
         `<div class="overlay-actions">` +
         `<button class="btn" id="btn-suit-cancel">キャンセル</button>` +
-        `<button class="btn" id="btn-suit-ok">指定して出す</button>` +
+        `<button class="btn" id="btn-suit-ok" disabled>指定して出す</button>` +
         `</div>`,
     );
+    const okBtn = document.getElementById('btn-suit-ok');
     document.querySelectorAll('.suit-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const suit = parseInt(btn.dataset.suit, 10);
         if (selected.has(suit)) {
-          if (selected.size <= 1) return; // スートは最低1つ残す
           selected.delete(suit);
           btn.classList.remove('selected');
         } else {
           selected.add(suit);
           btn.classList.add('selected');
         }
+        okBtn.disabled = selected.size === 0; // 最低1つのスートが選ばれていない間は非活性
       });
     });
-    document.getElementById('btn-suit-ok').addEventListener('click', () => {
+    okBtn.addEventListener('click', () => {
+      if (selected.size === 0) return; // 二重の安全策（ボタンは既に disabled のはず）
       hideOverlay();
       const suits = [...selected];
       this.pendingEight = null;

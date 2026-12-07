@@ -1,0 +1,16 @@
+{
+  "name": "ドボン — カードゲーム",
+  "short_name": "ドボン",
+  "description": "人間1人 + AI3人のドボン card game",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#1a5c39",
+  "theme_color": "#14281c",
+  "lang": "ja",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
