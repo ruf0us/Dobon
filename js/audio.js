@@ -1,9 +1,9 @@
 // サウンドエフェクトモジュール（ハイブリッド方式）。
 // - 札を出す・配る・引く音: Web Audio API による合成音（アセットファイル不要）
-// - 「ドボン！」「返し！」コール: ブラウザ内蔵音声合成（TTS）＋合成の決め音
+// - 「ドボン！」「返し！」コール: 事前生成の音声ファイル（samples/*.mp3）＋合成の決め音
 //
 // すべての音はこのモジュールのマスタースイッチを通る。OFF のときは完全無音
-// （AudioContext を生成せず、TTS も呼ばない）。
+// （AudioContext を生成せず、音声ファイルも再生しない）。
 // 効果音なしに戻し方: Mキー／ヘッダーの🔊ボタン／設定画面のトグル
 // （localStorage に永続化）。コードから完全撤去する場合は、このファイルと
 // main.js の import・sfx 呼び出しを外すだけ。
@@ -14,7 +14,8 @@ let enabled = true; // マスタースイッチ（初回はON）
 let ctx = null; // AudioContext（遅延生成・ユーザー操作でアンロック）
 let noiseBuf = null; // ホワイトノイズバッファ（共用）
 let lastCardSfxAt = 0; // 札の音の間引き用タイムスタンプ
-let jaVoiceCache = []; // 解決済み ja-JP 音声一覧
+let voiceBuffers = {}; // デコード済み AI 音声の AudioBuffer（キー: 'atsu_dobon' 等）
+let activeVoices = []; // 再生中の音声 BufferSource（マスタースイッチ OFF で停止）
 
 /** マスタースイッチの状態を読み込む（起動時1回） */
 export function initSound() {
@@ -40,21 +41,21 @@ export function setSoundEnabled(on) {
   } catch {
     /* 無視 */
   }
-  if (!enabled) stopSpeech();
+  if (!enabled) stopVoices();
 }
 
-/** ユーザー操作（スタートクリック等）で呼ぶ: AudioContext をアンロックし TTS 音声を用意する */
+/** ユーザー操作（スタートクリック等）で呼ぶ: AudioContext をアンロックし音声ファイルを読み込む */
 export function unlockAudio() {
   if (!enabled) return;
   ensureCtx();
-  warmVoices();
+  preloadVoices();
 }
 
 // ----- 合成SE -----
 
-/** 札を出す音（中） */
+/** 札を出す音（中）: 周波数を少し低く、ディケイを少し長く */
 export function sfxPlay() {
-  cardSfx(0.5, 1.0);
+  cardSfx(0.5, 0.8, 0.12);
 }
 
 /** 配牌の音（小） */
@@ -67,19 +68,21 @@ export function sfxDraw() {
   swishSfx(0.32);
 }
 
-/** ドボン宣言音: 決め音＋TTS「ドボン！」（AI の宣言用）。voiceHint: {voice, pitch} */
-export function sfxDubonCall(voiceHint) {
+/** ドボン宣言音: 決め音＋AI 音声ファイル「ドボン！」（AI の宣言用）。
+ *  keys: identity キー、またはキーの配列（同時ドボン: 決め音1回＋複数声を重ね、各々のゲインは声数で割りクリップを防止） */
+export function sfxDubonCall(keys) {
   if (!enabled) return;
   sfxAccent();
-  speakJa('ドボン！', voiceHint);
+  const list = (Array.isArray(keys) ? keys : [keys]).filter(Boolean);
+  const vol = list.length > 0 ? 1 / list.length : 1;
+  for (const key of list) playVoice(key, 'dobon', vol);
 }
 
-/** 返し宣言音: 決め音＋TTS「がえし！」（AI の宣言用）。voiceHint: {voice, pitch}
- *  漢字の「返し」はエンジンにより「かえし」と読まれるため、ひらがなで濁音発音を強制する */
-export function sfxGaeshiCall(voiceHint) {
+/** 返し宣言音: 決め音＋AI 音声ファイル「ドボン返し！」（AI の宣言用）。key: atsu/shizuka/pom */
+export function sfxGaeshiCall(key) {
   if (!enabled) return;
   sfxAccent();
-  speakJa('がえし！', voiceHint);
+  playVoice(key, 'gaeshi');
 }
 
 /** 決め音のみ（低音のドスン＋クラック）。人間の宣言など、声が不要な場面用 */
@@ -121,7 +124,7 @@ export function sfxAccent() {
 }
 
 /** 札の音: バンドパス・フィルターを掛けたノイズバースト（紙が擦れる音）。45ms 未満の間隔は間引く */
-function cardSfx(vol, pitch) {
+function cardSfx(vol, pitch, dur = 0.09) {
   if (!enabled) return;
   const now = performance.now();
   if (now - lastCardSfxAt < 45) return;
@@ -130,7 +133,6 @@ function cardSfx(vol, pitch) {
   if (!ctx) return;
   try {
     const t = ctx.currentTime;
-    const dur = 0.09;
     const src = ctx.createBufferSource();
     src.buffer = getNoiseBuffer();
     const bp = ctx.createBiquadFilter();
@@ -162,14 +164,14 @@ function swishSfx(vol) {
   try {
     const t = ctx.currentTime;
     const atk = 0.055; // アタック時間（出し・配牌の「パー」よりゆっくり）
-    const dur = 0.22; // 全体の長さ
+    const dur = 0.18; // 全体の長さ（少し短く）
     const src = ctx.createBufferSource();
     src.buffer = getNoiseBuffer();
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
     bp.Q.value = 1.1;
-    bp.frequency.setValueAtTime(2200 + Math.random() * 800, t);
-    bp.frequency.exponentialRampToValueAtTime(700, t + dur); // 下へスイープして動きを出す
+    bp.frequency.setValueAtTime(1800 + Math.random() * 800, t);
+    bp.frequency.exponentialRampToValueAtTime(560, t + dur); // 下へスイープして動きを出す
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + atk); // 遅いアタック
@@ -206,61 +208,63 @@ function getNoiseBuffer() {
   return noiseBuf;
 }
 
-// ----- TTS（ブラウザ内蔵音声合成） -----
+// ----- AI 音声（音声ファイル再生） -----
 
-/** ja-JP 音声を解決する（非同期読み込み対応） */
-function warmVoices() {
-  if (!('speechSynthesis' in window)) return;
-  try {
-    const pick = () => {
-      jaVoiceCache = window.speechSynthesis
-        .getVoices()
-        .filter((v) => v.lang && v.lang.toLowerCase().startsWith('ja'));
-    };
-    pick();
-    if (jaVoiceCache.length === 0) {
-      window.speechSynthesis.addEventListener('voiceschanged', pick, { once: true });
+const VOICE_KEYS = ['atsu', 'shizuka', 'pom']; // AI identity キー（samples/ のファイル名接頭辞）
+const VOICE_TYPES = ['dobon', 'gaeshi']; // 宣言種別
+
+/** 音声ファイル（samples/*.mp3）を事前読み込み＋デコードする。unlockAudio（ユーザー操作内）から呼ぶ。
+ *  読み込み／デコードに失敗しても決め音（sfxAccent）が代替となりゲームは通常どおり進行する */
+function preloadVoices() {
+  if (!ctx) return;
+  for (const k of VOICE_KEYS) {
+    for (const t of VOICE_TYPES) {
+      const id = `${k}_${t}`;
+      if (voiceBuffers[id]) continue;
+      fetch(`samples/${id}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((ab) => ctx.decodeAudioData(ab))
+        .then((buf) => {
+          voiceBuffers[id] = buf;
+        })
+        .catch(() => {
+          /* 無視（決め音のみで代替） */
+        });
     }
-  } catch {
-    /* 無視 */
   }
 }
 
-/** 声の好み別に音声を選ぶ: 'male' は男性声（Ichiro 等）、見つからなければ null。
- *  それ以外は最初の ja 音声（女性） */
-function pickVoiceFor(pref) {
-  if (jaVoiceCache.length === 0) return null;
-  if (pref === 'male') {
-    return jaVoiceCache.find((v) => /ichiro|keita|masaru|male/i.test(v.name)) || null;
-  }
-  return jaVoiceCache[0];
-}
-
-/** 日本語で話させる。前発話はキャンセルして重複を防ぐ。
- *  voiceHint: {voice, pitch}。'male' で男性声が無い場合はピッチを下げて近似（高低差は保つ） */
-function speakJa(text, voiceHint) {
-  if (!('speechSynthesis' in window)) return;
+/** AI 音声ファイルを再生する。key: identity キー（atsu/shizuka/pom）、type: 'dobon' | 'gaeshi'、
+ *  vol: 音量（既定 1）。複数声を重ねるときは声数で割ってクリップ防止 */
+function playVoice(key, type, vol = 1) {
+  if (!enabled || !key || !ctx) return;
+  const buf = voiceBuffers[`${key}_${type}`];
+  if (!buf) return; // 未読込または失敗 → 決め音のみで代替
   try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP';
-    const pref = voiceHint ? voiceHint.voice : null;
-    const voice = pickVoiceFor(pref);
-    if (voice) u.voice = voice;
-    const base = voiceHint && voiceHint.pitch != null ? voiceHint.pitch : 1.05;
-    u.pitch = pref === 'male' && !voice ? Math.max(0.35, base * 0.55) : base;
-    u.rate = 1.15;
-    u.volume = 1;
-    window.speechSynthesis.speak(u);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g);
+    g.connect(ctx.destination);
+    src.start();
+    activeVoices.push(src);
+    src.onended = () => {
+      activeVoices = activeVoices.filter((s) => s !== src);
+    };
   } catch {
-    /* 無視 */
+    /* 音声エラーは無視 */
   }
 }
 
-function stopSpeech() {
-  try {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  } catch {
-    /* 無視 */
+/** 再生中の音声をすべて停止する（マスタースイッチ OFF 時） */
+function stopVoices() {
+  for (const src of activeVoices) {
+    try {
+      src.stop();
+    } catch {
+      /* 無視 */
+    }
   }
+  activeVoices = [];
 }

@@ -33,25 +33,25 @@ import {
   sfxAccent,
 } from './audio.js';
 
-// AI アイデンティティ: 席割り当てはマッチごとにランダム。アバター・名前・セリフ・声（TTS）はアイデンティティに紐づく。
-const HUMAN_AVATAR = '🧑';
+// AI アイデンティティ: 席割り当てはマッチごとにランダム。アバター（PNG 画像）・名前・セリフ・声（音声ファイル）はアイデンティティに紐づく。
+const HUMAN_AVATAR = 'images/user.png';
 const AI_IDENTITIES = [
-  { name: 'アツ', avatar: '😡', voice: 'male', pitch: 1.35, create: createAtsu },
-  { name: '静香', avatar: '🤓', voice: 'female', pitch: 1.0, create: createShizuka },
-  { name: 'ポム', avatar: '😊', voice: 'male', pitch: 0.85, create: createPom },
+  { key: 'atsu', name: 'アツ', avatar: 'images/atsu.png', create: createAtsu },
+  { key: 'shizuka', name: '静香', avatar: 'images/shizuka.png', create: createShizuka },
+  { key: 'pom', name: 'ポム', avatar: 'images/pom.png', create: createPom },
 ];
 
-/** シート→アバター（シート0は人間、1〜3はマッチのAI席割り当てに従う） */
+/** シート→アバター画像の HTML（シート0は人間、1〜3はマッチのAI席割り当てに従う）。表示サイズは CSS の .avatar-img で指定 */
 function avatarForSeat(seat) {
-  if (seat === 0) return HUMAN_AVATAR;
-  return AI_IDENTITIES[controller.aiIdentityBySeat[seat]].avatar;
+  const src = seat === 0 ? HUMAN_AVATAR : AI_IDENTITIES[controller.aiIdentityBySeat[seat]].avatar;
+  return `<img class="avatar-img" src="${src}" alt="">`;
 }
 
-/** シート→TTS 音声の指定（AI のアイデンティティ情報の voice・pitch。人間は null） */
-function voiceHintForSeat(seat) {
+/** シート→AI 音声ファイルのキー（atsu/shizuka/pom。人間は null） */
+function voiceKeyForSeat(seat) {
   if (seat === 0 || !controller) return null;
   const ident = AI_IDENTITIES[controller.aiIdentityBySeat[seat]];
-  return ident ? { voice: ident.voice, pitch: ident.pitch } : null;
+  return ident ? ident.key : null;
 }
 
 const dom = {};
@@ -206,7 +206,7 @@ function renderHand(game) {
   const panel = document.createElement('div');
   panel.className = 'seat-panel';
   panel.innerHTML =
-    `<div class="seat-avatar">${HUMAN_AVATAR}</div>` +
+    `<div class="seat-avatar">${avatarForSeat(0)}</div>` +
     `<div class="seat-name">あなた${game.dealer === 0 ? '<span class="dealer-mark">親</span>' : ''}</div>` +
     `<div class="seat-score">${human.score} 点</div>`;
   seatEl.appendChild(panel);
@@ -322,6 +322,11 @@ function renderControls(game) {
   if (dealView) {
     dom.btnDubon.classList.remove('ready');
     dom.btnDubon.disabled = true;
+    dom.btnDraw.disabled = true;
+    return;
+  }
+  // 返しボタンモード: ボタンの見た目とクリックは Controller の返しフローが管理（ここでは上書きしない）
+  if (controller && controller.gaeshiMode) {
     dom.btnDraw.disabled = true;
     return;
   }
@@ -519,6 +524,8 @@ class Controller {
     this.inputEnabled = false;
     this.pendingEight = null;
     this.gaeshiTimer = null;
+    this.gaeshiMode = false;   // 「ドボン返し!」ボタンモード（返しダイアログの代替）
+    this.gaeshiResolve = null; // 現在のウィンドウの返し確定関数
     this.dubonEvalPending = false; // AI ドボン評価ディレイの待ち状態か
     this.pendingDubonEval = null;  // 評価ディレイ対象の AI シート
   }
@@ -869,10 +876,10 @@ class Controller {
     setStatus('ドボン！');
     const callers = Array.isArray(game.pendingDubons) ? game.pendingDubons : [];
     for (const s of callers) showCallBubble(s);
-    // AI の宣言は TTS コール＋決め音（AIごとの声）、人間の宣言は決め音のみ（吹き出し/ログがフィードバック）
-    const aiCaller = callers.find((s) => s !== game.humanSeat);
-    if (aiCaller !== undefined) sfxDubonCall(voiceHintForSeat(aiCaller));
-    else sfxAccent();
+    // AI の宣言は音声ファイル＋決め音（AIごとの声）、人間の宣言は決め音のみ（吹き出し/ログがフィードバック）
+    // 同時ドボン: AI 全呼び出し人の声を重ねる（BufferSource は各自独立・同時再生可）、決め音は1回
+    const aiCallers = callers.filter((s) => s !== game.humanSeat);
+    sfxDubonCall(aiCallers.map(voiceKeyForSeat));
     this.addTimer(setTimeout(() => this.runDubonWindow(), 500));
   }
 
@@ -883,7 +890,7 @@ class Controller {
     const fo = game.fieldOwner;
 
     if (fo === game.humanSeat && game.canGaeshi(fo)) {
-      this.showGaeshiPrompt();
+      this.startGaeshiButton();
       return;
     }
 
@@ -898,7 +905,7 @@ class Controller {
         const line = pickLine(this.ais[fo].name, 'gaeshi');
         addLog(`${game.players[fo].name} がドボン返し！${line ? `「${line}」` : ''}`, true);
         showCallBubble(fo, '返し！', 'gaeshi');
-        sfxGaeshiCall(voiceHintForSeat(fo));
+        sfxGaeshiCall(voiceKeyForSeat(fo));
         setStatus('返し！');
       } catch (e) {
         /* 無視 */
@@ -914,17 +921,25 @@ class Controller {
     );
   }
 
-  showGaeshiPrompt() {
+  /** ドボン返し可能: 「ドボン!」ボタンを赤い「ドボン返し!」にする（返しダイアログの代替）。
+   *  dubonWindowMs（既定3秒・設定可）間だけ有効。残秒をボタン文言に表示し、
+   *  クリック（またはDキー）＝返し、タイムアウト＝負け扱いで「ドボン!」に戻って精算へ進む */
+  startGaeshiButton() {
     const game = this.game;
     const totalSec = Math.max(1, Math.round(settings.dubonWindowMs / 1000));
     let remaining = totalSec;
     let resolved = false;
+    const btn = dom.btnDubon;
 
     const resolve = (gaeshi) => {
       if (resolved) return;
       resolved = true;
       clearInterval(this.gaeshiTimer);
-      hideOverlay();
+      this.gaeshiTimer = null;
+      this.gaeshiMode = false;
+      this.gaeshiResolve = null;
+      btn.classList.remove('gaeshi');
+      btn.textContent = 'ドボン!';
       const fo = game.humanSeat;
       const proceed = () => {
         game.resolveDubon();
@@ -945,25 +960,20 @@ class Controller {
         proceed();
       }
     };
+    this.gaeshiResolve = resolve;
 
-    showOverlay(
-      `<div class="gaeshi-box">` +
-        `<h2>ドボンされた！</h2>` +
-        `<p>場札がドボンされました。手札の合計が場札と一致すれば<strong>ドボン返し</strong>ができます！</p>` +
-        `<div class="gaeshi-count" id="gaeshi-count">${remaining}</div>` +
-        `<div class="gaeshi-actions">` +
-        `<button class="btn btn-gaeshi" id="btn-gaeshi-yes">ドボン返し！</button>` +
-        `<button class="btn" id="btn-gaeshi-no">負ける</button>` +
-        `</div></div>`,
-    );
-    document.getElementById('btn-gaeshi-yes').addEventListener('click', () => resolve(true));
-    document.getElementById('btn-gaeshi-no').addEventListener('click', () => resolve(false));
-
+    this.gaeshiMode = true;
+    btn.classList.remove('ready');
+    btn.classList.add('gaeshi');
+    btn.disabled = false;
+    btn.textContent = `ドボン返し！${remaining}`;
     this.gaeshiTimer = setInterval(() => {
       remaining--;
-      const el = document.getElementById('gaeshi-count');
-      if (el) el.textContent = String(remaining);
-      if (remaining <= 0) resolve(false);
+      if (remaining <= 0) {
+        resolve(false);
+        return;
+      }
+      btn.textContent = `ドボン返し！${remaining}`;
     }, 1000);
   }
 
@@ -1009,6 +1019,12 @@ class Controller {
     if (this.gaeshiTimer) {
       clearInterval(this.gaeshiTimer);
       this.gaeshiTimer = null;
+    }
+    if (this.gaeshiMode) {
+      this.gaeshiMode = false;
+      this.gaeshiResolve = null;
+      dom.btnDubon.classList.remove('gaeshi');
+      dom.btnDubon.textContent = 'ドボン!';
     }
   }
 
@@ -1068,7 +1084,7 @@ function updateSoundButton() {
 }
 
 function startMatch() {
-  unlockAudio(); // ユーザー操作で AudioContext / TTS をアンロック
+  unlockAudio(); // ユーザー操作で AudioContext をアンロックし AI 音声をプリロード
   showScreen('table');
   const rng = createRng();
   controller = new Controller(rng);
@@ -1085,7 +1101,12 @@ function init() {
   document.getElementById('btn-rules').addEventListener('click', showRulesOverlay);
   document.getElementById('btn-settings').addEventListener('click', showSettingsOverlay);
   document.getElementById('btn-rules-table').addEventListener('click', showRulesOverlay);
-  dom.btnDubon.addEventListener('click', () => controller && controller.humanDubon());
+  dom.btnDubon.addEventListener('click', () => {
+    if (!controller) return;
+    // 返しボタンモード: クリック＝返し。それ以外は通常のドボン宣言
+    if (controller.gaeshiMode && controller.gaeshiResolve) controller.gaeshiResolve(true);
+    else controller.humanDubon();
+  });
   dom.btnDraw.addEventListener('click', () => controller && controller.humanDraw());
 
   document.addEventListener('keydown', (e) => {
@@ -1095,7 +1116,9 @@ function init() {
     }
     if (!controller || !controller.game) return;
     if (e.key === 'd' || e.key === 'D') {
-      controller.humanDubon();
+      // 返しボタンモードでは D キーも返しとして機能
+      if (controller.gaeshiMode && controller.gaeshiResolve) controller.gaeshiResolve(true);
+      else controller.humanDubon();
       return;
     }
     const num = parseInt(e.key, 10);

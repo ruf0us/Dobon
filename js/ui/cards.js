@@ -12,10 +12,6 @@ export function isRedSuit(suit) {
   return suit === 1 || suit === 2; // ハート・ダイヤ
 }
 
-export function isSpecialRank(rank) {
-  return rank === 1 || rank === 2 || rank === 3 || rank === 8 || rank === 9;
-}
-
 /**
  * カードの DOM 要素を作る。
  * @param {{suit:number, rank:number}} card
@@ -35,7 +31,6 @@ export function createCardElement(card, opts = {}) {
   const red = isRedSuit(card.suit);
   el.classList.add(red ? 'red' : 'black');
   if (opts.large) el.classList.add('large');
-  if (isSpecialRank(card.rank)) el.classList.add('special');
 
   const label = RANK_LABELS[card.rank];
   const suitChar = SUITS[card.suit];
@@ -69,7 +64,7 @@ export function cardHtml(card) {
   const label = RANK_LABELS[card.rank];
   const suitChar = SUITS[card.suit];
   const red = isRedSuit(card.suit);
-  const cls = 'card ' + (red ? 'red' : 'black') + (isSpecialRank(card.rank) ? ' special' : '');
+  const cls = 'card ' + (red ? 'red' : 'black');
   const corner = (pos) =>
     `<div class="card-corner ${pos}"><span class="rank">${label}</span><span class="suit">${suitChar}</span></div>`;
   return `<div class="${cls}">${corner('tl')}<div class="card-pip">${suitChar}</div>${corner('br')}</div>`;

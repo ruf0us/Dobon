@@ -90,7 +90,8 @@ body {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
 }
-.btn-dubon.ready {
+.btn-dubon.ready,
+.btn-dubon.gaeshi {
   background: var(--red);
   border-color: #ff8a80;
   animation: dubonPulse 1s ease-in-out infinite;
@@ -162,6 +163,8 @@ body {
   50% { box-shadow: 0 0 18px rgba(242, 179, 43, 0.75); }
 }
 .seat-avatar { font-size: 30px; line-height: 1; }
+.avatar-img { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+.seat-avatar .avatar-img { display: block; width: 40px; height: 40px; margin: 0 auto; }
 .seat-name { font-weight: 700; margin-top: 4px; }
 .dealer-mark {
   display: inline-block;
@@ -344,7 +347,6 @@ body {
   width: calc(var(--card-w) * 1.5);
   height: calc(var(--card-h) * 1.5);
 }
-.card.special { outline: 2px solid var(--gold); outline-offset: -3px; }
 
 /* ---------- 手札（人間） ---------- */
 .seat-bottom { display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -367,11 +369,16 @@ body {
   cursor: pointer;
   box-shadow: 0 0 0 2px #66bb6a, 0 3px 8px rgba(0, 0, 0, 0.45);
 }
-.hand .card.legal:hover,
-.hand .card.legal:focus {
-  transform: translateY(-16px) scale(1.05);
-  z-index: 3;
-  outline: none;
+/* ホバー対応端末のみの浮き上げ。
+   タッチ端末ではタップ時の :hover/:focus 模倣で札が浮いたまま残るため、
+   hover: none の環境（モバイル）ではこのルールを無効化する */
+@media (hover: hover) {
+  .hand .card.legal:hover,
+  .hand .card.legal:focus {
+    transform: translateY(-16px) scale(1.05);
+    z-index: 3;
+    outline: none;
+  }
 }
 .hand .card.dimmed { opacity: 0.55; filter: grayscale(0.3); }
 
@@ -461,24 +468,6 @@ body {
   color: #ffe082;
   background: rgba(255, 213, 79, 0.16);
   box-shadow: 0 0 0 1px #ffd54f inset;
-}
-
-/* ドボン返しプロンプト */
-.gaeshi-box { text-align: center; }
-.gaeshi-count {
-  font-size: 54px;
-  font-weight: 800;
-  color: var(--gold);
-  margin: 12px 0;
-}
-.gaeshi-actions { display: flex; gap: 14px; justify-content: center; margin-top: 14px; }
-.btn-gaeshi {
-  font-size: 20px;
-  font-weight: 800;
-  background: var(--red);
-  border-color: #ff8a80;
-  padding: 14px 30px;
-  border-radius: 999px;
 }
 
 /* ---------- トースト ---------- */
@@ -573,6 +562,7 @@ body {
   }
   .seat-panel { min-width: 92px; padding: 2px 5px; }
   .seat-avatar { font-size: 19px; }
+  .seat-avatar .avatar-img { width: 28px; height: 28px; }
   .seat-name { font-size: 12px; margin-top: 2px; }
   .seat-count { font-size: 11px; }
   .seat-score { font-size: 12px; }
