@@ -77,6 +77,8 @@ function cacheDom() {
     document.getElementById('seat-3'),
   ];
   dom.statusLine = document.getElementById('status-line');
+  dom.centerArea = document.getElementById('center-area');
+  dom.bottomCenter = document.getElementById('bottom-center');
   dom.fieldTop = document.getElementById('field-top');
   dom.fieldHistory = document.getElementById('field-history');
   dom.deckPile = document.getElementById('deck-pile');
@@ -127,6 +129,23 @@ function renderAll(game) {
   renderIndicators(game);
   renderControls(game);
   updateActiveSeats(game);
+  keepCenterOffSeat();
+}
+
+/** 山札（中央下）が下端の情報パネルに重ならないよう、必要な分だけ中央列を上へ逃がす。
+ *  画面が短い環境（Safari のツールバー表示中など）でも重なりを防ぐ保険。
+ *  十分な高さがあるときは何もしない（transform を外すだけ）。 */
+function keepCenterOffSeat() {
+  const center = dom.centerArea;
+  if (!center) return;
+  center.style.removeProperty('transform');
+  if (!dom.screenTable || dom.screenTable.classList.contains('hidden')) return;
+  // PC はページスクロール前提なので、固定レイアウトのモバイルだけで補正する
+  if (!window.matchMedia('(max-width: 640px)').matches) return;
+  const seat0 = dom.seats[0];
+  if (!seat0) return;
+  const overlap = dom.bottomCenter.getBoundingClientRect().bottom - seat0.getBoundingClientRect().top;
+  if (overlap > -4) center.style.transform = `translateY(${-Math.ceil(overlap + 4)}px)`; // 4px の余白を確保
 }
 
 const FAN_CAP = 6; // ファンに表示する伏せカードの上限枚数（狭い画面ではCSSでさらに減らし、超過分は枚数表記で示す）
@@ -254,6 +273,7 @@ function fitHandOverlap() {
 }
 
 window.addEventListener('resize', fitHandOverlap);
+window.addEventListener('resize', keepCenterOffSeat);
 
 function renderField(game) {
   dom.fieldTop.innerHTML = '';
@@ -1085,14 +1105,78 @@ function updateSoundButton() {
 
 function startMatch() {
   unlockAudio(); // ユーザー操作で AudioContext をアンロックし AI 音声をプリロード
+  syncAppHeight(); // 画面遷移直前にも実表示域の高さへ合わせる（起動直後の値ズレ対策）
   showScreen('table');
   const rng = createRng();
   controller = new Controller(rng);
   controller.startGame();
 }
 
+/** PWA（ホーム画面起動）で「下端のセーフエリアが可視域の外」にあるかを判定し、
+ *  #controls の env(safe-area-inset-bottom) パディング（二重取り）を外す。
+ *  visualViewport がホームインジケーター領域を除外している場合、パディングは不要で、
+ *  外した分だけレイアウトが下がり、ボタン下の余白が減り、場札とAI手札の重なりも緩和される。
+ *  可視域が画面下端まで届いている場合（差が小さい）は何もしない。 */
+function syncBottomReclaim() {
+  const root = document.documentElement;
+  root.classList.remove('reclaim-bottom');
+  if (!window.matchMedia('(max-width: 640px)').matches) return;
+  const standalone =
+    window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!standalone) return;
+  const vv = window.visualViewport;
+  const visibleBottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
+  const screenH = window.screen && window.screen.height ? window.screen.height : 0;
+  if (screenH && screenH - visibleBottom >= 20) root.classList.add('reclaim-bottom');
+}
+
+/** #app の高さを実表示ビューポートに固定（iOS Safari / PWA の viewport-fit=cover 対策）。
+ *  モバイルでは html/body が画面フル高さになり文書がスクロール可能になるため、Safari の
+ *  ツールバー表示/非表示や配牌後の再描画で下端の「ドボン!/引く」がはみ出したりずれることが
+ *  ある。visualViewport.height（px）で実ピクセル高を固定し、アプリが表示域内に収まるようにする。
+ *  PWA（ホーム画面起動）では innerHeight / documentElement.clientHeight / 100vh が
+ *  画面下の未描画帯（ステータスバーぶん）まで含む大きい値を返すことがあり、それを使うと
+ *  ボタンが緑の帯に隠れる。そのため innerHeight は使わず、可視域そのものを示す
+ *  visualViewport.height だけを使う。
+ *  PC（>640px）ではインライン高さを外し、従来どおり CSS のページスクロールに任せる。 */
+function syncAppHeight() {
+  const app = document.getElementById('app');
+  if (app) {
+    if (!window.matchMedia('(max-width: 640px)').matches) {
+      app.style.removeProperty('height');
+    } else {
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (h > 0) app.style.height = `${Math.round(h)}px`;
+    }
+  }
+  syncBottomReclaim();
+  keepCenterOffSeat();
+}
+
 function init() {
   cacheDom();
+  syncAppHeight();
+  // 起動直後はビューポート確定前の値を掴むことがあるため、確定後に数回再同期する
+  requestAnimationFrame(() => {
+    syncAppHeight();
+    requestAnimationFrame(syncAppHeight);
+  });
+  setTimeout(syncAppHeight, 400);
+  window.addEventListener('resize', syncAppHeight);
+  window.addEventListener('orientationchange', () => {
+    syncAppHeight();
+    requestAnimationFrame(syncAppHeight);
+  });
+  window.addEventListener('load', syncAppHeight);
+  window.addEventListener('pageshow', syncAppHeight);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncAppHeight();
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncAppHeight);
+    window.visualViewport.addEventListener('scroll', syncAppHeight);
+  }
   initSound(); // サウンドマスタースイッチを読み込む（localStorage）
   dom.targetScore.textContent = String(TARGET_SCORE);
   document.getElementById('btn-sound').addEventListener('click', toggleSound);

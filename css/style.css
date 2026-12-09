@@ -41,6 +41,9 @@ body {
 .hidden { display: none !important; }
 
 .screen { flex: 1; display: flex; flex-direction: column; }
+/* テーブル画面は内容が伸びても #app の高さを超えて下端ボタンを押し出さない
+   （.screen の min-height:auto が内容高さまで伸びるのを防ぐ） */
+#screen-table { min-height: 0; }
 
 /* ---------- タイトル画面 ---------- */
 #screen-title {
@@ -140,7 +143,18 @@ body {
 .seat-left { grid-area: left; justify-self: start; }
 .seat-right { grid-area: right; justify-self: end; }
 .seat-bottom { grid-area: bottom; }
-#center-area { grid-area: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#center-area {
+  grid-area: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  /* 場札（中央）は左右のAI席より前面に描く。狭い画面で場の履歴が伸びたり、
+     keepCenterOffSeat の補正で中央列が上へずれたりしてAIの手札と重なっても、
+     「場札のほうが上」になるようにする（席の吹き出し z-index:5 はその上） */
+  position: relative;
+  z-index: 2;
+}
 
 /* ---------- 席パネル ---------- */
 .seat-panel {
@@ -196,6 +210,10 @@ body {
 .seat-hand-fan {
   display: flex;
   align-items: flex-end;
+  /* 配牌前（枚数0）からカード1枚分の高さを確保する。
+     これがないと配牌完了で各AI席が札の高さぶん伸び、テーブル全体が下へ伸びて
+     下端の「ドボン!/引く」が押し出される（人間の手札 .hand は min-height で確保済み） */
+  min-height: var(--card-h);
 }
 .seat-hand-fan .card { margin: 0 -12px; }
 .seat-hand-out .seat-count { margin-top: 0; }
@@ -380,7 +398,9 @@ body {
     outline: none;
   }
 }
-.hand .card.dimmed { opacity: 0.55; filter: grayscale(0.3); }
+/* 暗色化は opacity でなく filter(brightness) を使う。
+   opacity だと重なった領域で不透明度が積み上がり明るく（白く）なるため */
+.hand .card.dimmed { filter: grayscale(0.3) brightness(0.55); }
 
 /* ---------- コントロール ---------- */
 #controls {
@@ -390,6 +410,11 @@ body {
   padding: 3px 0 2px;
   padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); /* ホームインジケーター回避（PWA全画面） */
 }
+/* PWA（ホーム画面起動）で visualViewport がすでに下端セーフエリアを除外している場合、
+   上の env() パディングは二重取りになり「ボタンの下に余白」が残る。その分だけ画面全体を
+   下げて使えるよう、main.js が html.reclaim-bottom を付けたときは最小限にする
+   （場札・山札・情報パネル・手札・ボタンがまとめて下がり、場札とAI手札の重なりも解消する） */
+html.reclaim-bottom #controls { padding-bottom: 2px; }
 
 /* ---------- ログ ---------- */
 #log-panel {
@@ -572,7 +597,7 @@ body {
   .seat-hand-out { gap: 6px; }
   #status-line { font-size: 13px; min-height: 16px; }
   #center-area { gap: 4px; }
-  #field-area { min-width: 140px; min-height: calc(var(--card-h) * 1.3 + 8px); gap: 8px; }
+  #field-area { min-width: 140px; min-height: calc(var(--card-h) * 1.5 + 2px); gap: 8px; } /* large 場札（1.5倍高）を最初から確保し、開幕札がめくれた瞬間の下方向シフトを防ぐ */
   #bottom-center { gap: 10px; }
   #deck-count { font-size: 12px; }
   .indicator { font-size: 11px; padding: 2px 6px; }
@@ -584,9 +609,13 @@ body {
   .btn { padding: 8px 14px; }
   .btn-dubon { font-size: 16px; padding: 9px 20px; }
   #log-panel { display: none; }
-  /* 縦スクロール防止: アプリ高さをビューポートに固定（100dvh＝アドレスバーぶんの高さを除外）。
+  /* 縦スクロール防止: アプリ高さをビューポートに固定。iOS Safari では 100dvh が実表示域より大きく解決され下端の「ドボン!/引く」がはみ出すことがあるため、最小 viewport 高さの 100svh を末尾に置いて優先（PWA 全画面では svh＝画面高さで実害なし）。
      上の詰めで内容が収まる前提。PC画面は従来どおりページスクロール許可 */
-  #app { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  #app { height: 100vh; height: 100dvh; height: 100svh; min-height: 0; overflow: hidden; }
+  /* iOS の文書スクロール/bounce 禁止: viewport-fit=cover で html/body が画面フル高さになり、
+     Safari では文書が表示域より高くスクロール可能→再描画後に下端ボタンがずれてはみ出することが
+    ある。main.js の syncAppHeight（高さと表示域を一致させる）と併せて無効化しておく */
+  html, body { overflow: hidden; overscroll-behavior: none; }
 }
 
 /* 狭い画面ではAIファンと場履歴の表示枚数を絞り、横はみ出しを防ぐ */
