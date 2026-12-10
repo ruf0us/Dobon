@@ -1,4 +1,4 @@
-// カードの DOM 描画（画像は使わず CSS で描画するため、著作権フリー）。
+// カードの DOM 描画（表カード A〜K はすべて images/ の画像を表示。カード裏は CSS 描画）。
 
 import { SUITS } from '../core/config.js';
 
@@ -10,6 +10,14 @@ export function rankLabel(rank) {
 
 export function isRedSuit(suit) {
   return suit === 1 || suit === 2; // ハート・ダイヤ
+}
+
+// SUITS のindex順（0♠ 1♥ 2♦ 3♣）→ カード画像のファイル名接頭辞
+const SUIT_FILES = ['spades', 'hearts', 'diamonds', 'clubs'];
+/** 表カードの画像パスを返す（A=1 … 10、11=J→j, 12=Q→q, 13=K→k）。 */
+function cardSrc(card) {
+  const suffix = card.rank >= 11 ? ['j', 'q', 'k'][card.rank - 11] : String(card.rank);
+  return `images/${SUIT_FILES[card.suit]}_${suffix}.png`;
 }
 
 /**
@@ -36,21 +44,13 @@ export function createCardElement(card, opts = {}) {
   const suitChar = SUITS[card.suit];
   el.setAttribute('aria-label', `${label}${suitChar}`);
 
-  const tl = document.createElement('div');
-  tl.className = 'card-corner tl';
-  tl.innerHTML = `<span class="rank">${label}</span><span class="suit">${suitChar}</span>`;
-
-  const pip = document.createElement('div');
-  pip.className = 'card-pip';
-  pip.textContent = suitChar;
-
-  const br = document.createElement('div');
-  br.className = 'card-corner br';
-  br.innerHTML = `<span class="rank">${label}</span><span class="suit">${suitChar}</span>`;
-
-  el.appendChild(tl);
-  el.appendChild(pip);
-  el.appendChild(br);
+  // 表カードはすべて画像で表示（カード裏は上記どおりCSS）
+  const img = document.createElement('img');
+  img.className = 'card-face';
+  img.src = cardSrc(card);
+  img.alt = `${label}${suitChar}`;
+  img.draggable = false;
+  el.appendChild(img);
   return el;
 }
 
@@ -63,9 +63,5 @@ export function createFaceDownCard() {
 export function cardHtml(card) {
   const label = RANK_LABELS[card.rank];
   const suitChar = SUITS[card.suit];
-  const red = isRedSuit(card.suit);
-  const cls = 'card ' + (red ? 'red' : 'black');
-  const corner = (pos) =>
-    `<div class="card-corner ${pos}"><span class="rank">${label}</span><span class="suit">${suitChar}</span></div>`;
-  return `<div class="${cls}">${corner('tl')}<div class="card-pip">${suitChar}</div>${corner('br')}</div>`;
+  return `<div class="card"><img class="card-face" src="${cardSrc(card)}" alt="${label}${suitChar}" draggable="false"></div>`;
 }
