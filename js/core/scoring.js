@@ -1,6 +1,6 @@
 // 点数精算（純粋関数）。
 
-import { pointValue, TARGET_SCORE } from './config.js';
+import { pointValue, getTargetScore } from './config.js';
 
 /** 手札の点数値合計（A=15、2〜10は数字どおり、J/Q/K=10） */
 export function handPointSum(hand) {
@@ -46,7 +46,7 @@ export function computeIdlePenalty(hand) {
  * @param {Array<{seat:number, score:number}>} players
  * @returns {{ended:boolean, winners?:number[], min?:number}}
  */
-export function evaluateMatchEnd(players, targetScore = TARGET_SCORE) {
+export function evaluateMatchEnd(players, targetScore = getTargetScore()) {
   const reached = players.some((p) => p.score >= targetScore);
   if (!reached) return { ended: false };
   const min = Math.min(...players.map((p) => p.score));

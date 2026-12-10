@@ -365,7 +365,8 @@ body {
   width: calc(var(--card-w) * 1.5);
   height: calc(var(--card-h) * 1.5);
 }
-/* 表カードの画像: カード枠いっぱいに表示（角丸・影は .card に追従） */
+/* 表カードの画像レイヤー: カード枠いっぱいに表示（角丸・影は .card に追従）。
+   モバイルでは数値カード（.num）だけ非表示にして CSS 描画に切り替える（下記レスポンシブ参照）。 */
 .card .card-face {
   position: absolute;
   inset: 0;
@@ -581,6 +582,8 @@ html.reclaim-bottom #controls { padding-bottom: 2px; }
 /* 縦はみ出し防止: パネル・場・ hand・コントロールを全体的に詰める（iPhone XR 等の実機高さに収める） */
 @media (max-width: 640px) {
   :root { --card-w: 46px; --card-h: 64px; }
+  /* モバイルでは数値カード（1〜10）だけ CSS 描画に戻す（画像を隠す）。絵札は画像のまま。 */
+  .card.num .card-face { display: none; }
   .game-title { font-size: 48px; }
   .title-box { padding: 28px 24px; }
   #top-bar { padding: 4px 10px; padding-top: calc(4px + env(safe-area-inset-top, 0px)); gap: 6px; }

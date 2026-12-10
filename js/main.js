@@ -5,7 +5,11 @@ import { createRng } from './util/rng.js';
 import {
   NUM_PLAYERS,
   HAND_SIZE,
-  TARGET_SCORE,
+  getTargetScore,
+  setTargetScore,
+  TARGET_SCORE_MIN,
+  TARGET_SCORE_MAX,
+  TARGET_SCORE_STEP,
   DUBON_WINDOW_MS,
   AI_DELAY_MIN,
   AI_DELAY_MAX,
@@ -58,6 +62,24 @@ const dom = {};
 const settings = {
   dubonWindowMs: DUBON_WINDOW_MS,
 };
+
+// ゴール点数の永続化（localStorage。サウンド設定と同じ做法）
+const TARGET_SCORE_KEY = 'dobon.targetScore';
+function loadTargetScoreSetting() {
+  try {
+    const v = parseInt(localStorage.getItem(TARGET_SCORE_KEY), 10);
+    if (!Number.isNaN(v)) setTargetScore(v);
+  } catch {
+    /* localStorage 不可でも既定値（10000点）を使う */
+  }
+}
+function saveTargetScore(v) {
+  try {
+    localStorage.setItem(TARGET_SCORE_KEY, String(v));
+  } catch {
+    /* 無視 */
+  }
+}
 
 let controller = null;
 let dealView = null; // 配牌アニメーション中の表示状態（非配牌時は null）
@@ -120,7 +142,7 @@ function setStatus(text) {
 // ---------- 描画 ----------
 
 function renderAll(game) {
-  dom.targetScore.textContent = String(TARGET_SCORE);
+  dom.targetScore.textContent = String(getTargetScore());
   renderSeats(game);
   renderHand(game);
   renderField(game);
@@ -465,19 +487,35 @@ function showMatchOverOverlay(game, end, stats, onRestart) {
       `<tbody>${statRows}</tbody>` +
       `</table>` +
       `<p class="stats-note">勝利＝ドボンまたはドボン返しで勝った数。敗北＝ドボンまたはドボン返しで負けた数。返し＝ドボン返しの成功数（勝利に含む）。</p>` +
-      `<div class="overlay-actions"><button class="btn btn-primary" id="btn-restart">もう一度</button></div>`,
+      `<div class="overlay-actions">` +
+      `<button class="btn" id="btn-back-menu">メニューに戻る</button>` +
+      `<button class="btn btn-primary" id="btn-restart">もう一度</button>` +
+      `</div>`,
   );
+  document.getElementById('btn-back-menu').addEventListener('click', () => {
+    hideOverlay();
+    backToMenu();
+  });
   document.getElementById('btn-restart').addEventListener('click', () => {
     hideOverlay();
     onRestart();
   });
 }
 
+/** マッチ終了ダイアログからタイトル画面へ戻る（コントローラとタイマーを破棄） */
+function backToMenu() {
+  if (controller) {
+    controller.clearTimers();
+    controller = null;
+  }
+  showScreen('title');
+}
+
 function showRulesOverlay() {
   showOverlay(
     `<h2>ルール</h2>` +
       `<div class="rules-section"><h3>目的</h3>` +
-      `<p>「ドボン」（またはドボン返し）を最初に宣言した人がそのゲームの勝ちです。誰かが ${TARGET_SCORE} 点に達するとマッチ終了で、<strong>最低点</strong>が優勝します（同点は同時優勝）。</p></div>` +
+      `<p>「ドボン」（またはドボン返し）を最初に宣言した人がそのゲームの勝ちです。誰かが ${getTargetScore()} 点に達するとマッチ終了で、<strong>最低点</strong>が優勝します（同点は同時優勝）。</p></div>` +
       `<div class="rules-section"><h3>遊び方</h3><ul>` +
       `<li>各プレイヤーに5枚配り、山札の一番上を開始札として場に出します。</li>` +
       `<li>手番では、場札と同じ<strong>スートまたは数字</strong>のカードを出すか、<strong>引く</strong>。出せるカードがあっても<strong>引けます</strong>（出す義務はありません）。</li>` +
@@ -508,6 +546,10 @@ function showSettingsOverlay() {
       `<input type="range" id="set-window" min="1" max="10" step="1" value="${sec}">` +
       `</div>` +
       `<div class="setting-row">` +
+      `<label>ゴール点数: <span id="set-goal-label">${getTargetScore()}</span> 点</label>` +
+      `<input type="range" id="set-goal" min="${TARGET_SCORE_MIN}" max="${TARGET_SCORE_MAX}" step="${TARGET_SCORE_STEP}" value="${getTargetScore()}">` +
+      `</div>` +
+      `<div class="setting-row">` +
       `<label>サウンドエフェクト</label>` +
       `<label><input type="checkbox" id="set-sound" ${isSoundEnabled() ? 'checked' : ''}> 有効</label>` +
       `</div>` +
@@ -518,6 +560,14 @@ function showSettingsOverlay() {
   slider.addEventListener('input', () => {
     settings.dubonWindowMs = parseInt(slider.value, 10) * 1000;
     document.getElementById('set-window-label').textContent = slider.value;
+  });
+  const goalSlider = document.getElementById('set-goal');
+  goalSlider.addEventListener('input', () => {
+    const v = setTargetScore(parseInt(goalSlider.value, 10));
+    saveTargetScore(v);
+    goalSlider.value = String(v);
+    document.getElementById('set-goal-label').textContent = String(v);
+    dom.targetScore.textContent = String(v); // ヘッダーの表示も即更新
   });
   const soundCb = document.getElementById('set-sound');
   soundCb.addEventListener('change', () => {
@@ -1007,7 +1057,7 @@ class Controller {
 
     const end = evaluateMatchEnd(
       game.players.map((p) => ({ seat: p.seat, score: p.score })),
-      TARGET_SCORE,
+      getTargetScore(),
     );
     const nextLabel = end.ended ? 'マッチ結果へ' : '次のゲームへ';
     showGameOverOverlay(game, result, nextLabel, () => {
@@ -1178,7 +1228,8 @@ function init() {
     window.visualViewport.addEventListener('scroll', syncAppHeight);
   }
   initSound(); // サウンドマスタースイッチを読み込む（localStorage）
-  dom.targetScore.textContent = String(TARGET_SCORE);
+  loadTargetScoreSetting(); // ゴール点数を読み込む（localStorage）
+  dom.targetScore.textContent = String(getTargetScore());
   document.getElementById('btn-sound').addEventListener('click', toggleSound);
   updateSoundButton();
   document.getElementById('btn-start').addEventListener('click', startMatch);

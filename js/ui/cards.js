@@ -1,4 +1,5 @@
-// カードの DOM 描画（表カード A〜K はすべて images/ の画像を表示。カード裏は CSS 描画）。
+// カードの DOM 描画。表カードは CSS 描画＋画像の両方を用意し、
+// デスクトップでは画像、モバイル（max-width:640px）では数値カード（1〜10）のみ CSS 描画に切り替える（css/style.css 参照）。カード裏は CSS 描画。
 
 import { SUITS } from '../core/config.js';
 
@@ -44,7 +45,27 @@ export function createCardElement(card, opts = {}) {
   const suitChar = SUITS[card.suit];
   el.setAttribute('aria-label', `${label}${suitChar}`);
 
-  // 表カードはすべて画像で表示（カード裏は上記どおりCSS）
+  // 数値カード（1〜10）はモバイルで CSS 描画に切り替えるための目印
+  if (card.rank <= 10) el.classList.add('num');
+
+  const tl = document.createElement('div');
+  tl.className = 'card-corner tl';
+  tl.innerHTML = `<span class="rank">${label}</span><span class="suit">${suitChar}</span>`;
+
+  const pip = document.createElement('div');
+  pip.className = 'card-pip';
+  pip.textContent = suitChar;
+
+  const br = document.createElement('div');
+  br.className = 'card-corner br';
+  br.innerHTML = `<span class="rank">${label}</span><span class="suit">${suitChar}</span>`;
+
+  el.appendChild(tl);
+  el.appendChild(pip);
+  el.appendChild(br);
+
+  // 画像レイヤー: デスクトップでは CSS 描画を覆って表示。モバイルでは
+  // 数値カード（.num）の画像だけ CSS で非表示になり、上の CSS 描画が見える。
   const img = document.createElement('img');
   img.className = 'card-face';
   img.src = cardSrc(card);
@@ -63,5 +84,15 @@ export function createFaceDownCard() {
 export function cardHtml(card) {
   const label = RANK_LABELS[card.rank];
   const suitChar = SUITS[card.suit];
-  return `<div class="card"><img class="card-face" src="${cardSrc(card)}" alt="${label}${suitChar}" draggable="false"></div>`;
+  // red/black クラスは CSS 描画の文字色に必要（モバイルの数値カード表示にも使用）
+  const red = isRedSuit(card.suit);
+  const cls = 'card' + (red ? ' red' : ' black') + (card.rank <= 10 ? ' num' : '');
+  const corner = (pos) =>
+    `<div class="card-corner ${pos}"><span class="rank">${label}</span><span class="suit">${suitChar}</span></div>`;
+  return (
+    `<div class="${cls}">` +
+    `${corner('tl')}<div class="card-pip">${suitChar}</div>${corner('br')}` +
+    `<img class="card-face" src="${cardSrc(card)}" alt="${label}${suitChar}" draggable="false">` +
+    `</div>`
+  );
 }

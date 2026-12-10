@@ -2,7 +2,20 @@
 
 export const NUM_PLAYERS = 4;
 export const HAND_SIZE = 5;          // 配り枚数: 5枚固定
-export const TARGET_SCORE = 10000;   // この点数に達したらマッチ終了（最低点が優勝）
+// ゴール点数: 設定画面から変更可能。誰かの点数がこの値以上になるとマッチ終了（最低点が優勝）。
+export const TARGET_SCORE_MIN = 1000;
+export const TARGET_SCORE_MAX = 10000;
+export const TARGET_SCORE_STEP = 1000;
+let targetScore = TARGET_SCORE_MAX;
+export function getTargetScore() {
+  return targetScore;
+}
+/** ゴール点数を設定（min〜max に clamp し step の単位に丸める）。設定後の値を返す。 */
+export function setTargetScore(value) {
+  const rounded = Math.round(value / TARGET_SCORE_STEP) * TARGET_SCORE_STEP;
+  targetScore = Math.min(TARGET_SCORE_MAX, Math.max(TARGET_SCORE_MIN, rounded));
+  return targetScore;
+}
 
 // スート定義（0=スペード, 1=ハート, 2=ダイヤ, 3=クラブ）
 export const SUITS = ['♠', '♥', '♦', '♣'];

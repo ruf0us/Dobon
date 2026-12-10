@@ -1,10 +1,10 @@
-﻿// シミュレーションランナー: AI 同士の対戦を画面なしで自動実行する。
+// シミュレーションランナー: AI 同士の対戦を画面なしで自動実行する。
 // テスト・バランス調整用。UI/AI 非依存の Game を policy 配列で駆動する。
 
 import { Game } from '../core/game.js';
 import { createRng } from '../util/rng.js';
 import { evaluateMatchEnd } from '../core/scoring.js';
-import { TARGET_SCORE } from '../core/config.js';
+import { getTargetScore } from '../core/config.js';
 
 /**
  * 1ゲームを完了まで進める。
@@ -124,7 +124,7 @@ export function runMatch(opts = {}) {
     // マッチ終了判定
     const end = evaluateMatchEnd(
       game.players.map((p) => ({ seat: p.seat, score: p.score })),
-      TARGET_SCORE,
+      getTargetScore(),
     );
     if (end.ended) matchEnded = true;
   }
