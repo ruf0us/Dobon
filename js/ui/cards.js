@@ -15,10 +15,13 @@ export function isRedSuit(suit) {
 
 // SUITS のindex順（0♠ 1♥ 2♦ 3♣）→ カード画像のファイル名接頭辞
 const SUIT_FILES = ['spades', 'hearts', 'diamonds', 'clubs'];
-/** 表カードの画像パスを返す（A=1 … 10、11=J→j, 12=Q→q, 13=K→k）。 */
+/** カード画像のパスを返す（suit: SUITS のindex, rank: 1〜13。A=1…10、11=J→j, 12=Q→q, 13=K→k）。 */
+export function cardImageSrc(suit, rank) {
+  const suffix = rank >= 11 ? ['j', 'q', 'k'][rank - 11] : String(rank);
+  return `images/${SUIT_FILES[suit]}_${suffix}.png`;
+}
 function cardSrc(card) {
-  const suffix = card.rank >= 11 ? ['j', 'q', 'k'][card.rank - 11] : String(card.rank);
-  return `images/${SUIT_FILES[card.suit]}_${suffix}.png`;
+  return cardImageSrc(card.suit, card.rank);
 }
 
 /**

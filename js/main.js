@@ -22,7 +22,7 @@ import { lockDrawCount, nextSeat, canDubon as handCanDubon } from './core/rules.
 import { createAtsu } from './ai/aiAtsu.js';
 import { createShizuka } from './ai/aiShizuka.js';
 import { createPom } from './ai/aiPom.js';
-import { createCardElement, createFaceDownCard, cardHtml, rankLabel } from './ui/cards.js';
+import { createCardElement, createFaceDownCard, cardHtml, rankLabel, cardImageSrc } from './ui/cards.js';
 import { pickLine } from './ui/dialogue.js';
 import {
   initSound,
@@ -80,6 +80,30 @@ function saveTargetScore(v) {
     /* 無視 */
   }
 }
+
+// ---------- カード画像のプリロード ----------
+// 初表示時の白フラッシュ防止用に起動時へ読み込む。
+// モバイル（max-width:640px、css/style.css と同じ閾値）では絵札（J/Q/K）12枚のみ、
+// デスクトップでは全52枚。モバイル→デスクトップへの切替（画面回転等）でも数値札を補完読み込みする。
+const preloadedCardSrcs = new Set();
+const mobileCardQuery = window.matchMedia('(max-width: 640px)');
+function preloadCardImages() {
+  const ranks = mobileCardQuery.matches
+    ? [11, 12, 13]
+    : Array.from({ length: 13 }, (_, i) => i + 1);
+  for (let suit = 0; suit < SUITS.length; suit++) {
+    for (const rank of ranks) {
+      const src = cardImageSrc(suit, rank);
+      if (preloadedCardSrcs.has(src)) continue;
+      preloadedCardSrcs.add(src);
+      const im = new Image();
+      im.src = src; // ブラウザが取得してキャッシュする
+    }
+  }
+}
+mobileCardQuery.addEventListener('change', (e) => {
+  if (!e.matches) preloadCardImages(); // デスクトップ側へ切替わったら数値札も追加で読み込む
+});
 
 let controller = null;
 let dealView = null; // 配牌アニメーション中の表示状態（非配牌時は null）
@@ -1229,6 +1253,7 @@ function init() {
   }
   initSound(); // サウンドマスタースイッチを読み込む（localStorage）
   loadTargetScoreSetting(); // ゴール点数を読み込む（localStorage）
+  preloadCardImages(); // カード画像をプリロード（初表示の白フラッシュ防止）
   dom.targetScore.textContent = String(getTargetScore());
   document.getElementById('btn-sound').addEventListener('click', toggleSound);
   updateSoundButton();
