@@ -496,6 +496,7 @@ html.reclaim-bottom #controls { padding-bottom: 2px; }
 .special-list li { padding: 4px 0; }
 .setting-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
 .setting-row input[type="range"] { flex: 1; }
+.setting-radios { display: flex; gap: 14px; flex-wrap: wrap; }
 .setting-note { font-size: 12px; opacity: 0.7; margin: 4px 0 0; }
 
 /* スート指定ピッカー（8 を出したとき） */

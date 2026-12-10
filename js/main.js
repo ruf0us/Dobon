@@ -11,8 +11,6 @@ import {
   TARGET_SCORE_MAX,
   TARGET_SCORE_STEP,
   DUBON_WINDOW_MS,
-  AI_DELAY_MIN,
-  AI_DELAY_MAX,
   SUITS,
   cardLabel,
 } from './core/config.js';
@@ -59,8 +57,15 @@ function voiceKeyForSeat(seat) {
 }
 
 const dom = {};
+// AI思考時間のプリセット（ms・[min, max]）: 設定画面の「AI思考時間」ラジオボタンで使用
+const AI_DELAY_PRESETS = {
+  short: [800, 2000],   // 短い
+  medium: [1200, 2500], // やや長い
+  long: [1800, 3000],   // 長い
+};
 const settings = {
   dubonWindowMs: DUBON_WINDOW_MS,
+  aiDelayKey: 'short',
 };
 
 // ゴール点数の永続化（localStorage。サウンド設定と同じ做法）
@@ -76,6 +81,24 @@ function loadTargetScoreSetting() {
 function saveTargetScore(v) {
   try {
     localStorage.setItem(TARGET_SCORE_KEY, String(v));
+  } catch {
+    /* 無視 */
+  }
+}
+
+// AI思考時間の永続化（localStorage。ゴール点数と同じ做法）
+const AI_DELAY_KEY = 'dobon.aiDelay';
+function loadAiDelaySetting() {
+  try {
+    const v = localStorage.getItem(AI_DELAY_KEY);
+    if (v != null && AI_DELAY_PRESETS[v]) settings.aiDelayKey = v;
+  } catch {
+    /* localStorage 不可でも既定値（短い）を使う */
+  }
+}
+function saveAiDelaySetting(key) {
+  try {
+    localStorage.setItem(AI_DELAY_KEY, key);
   } catch {
     /* 無視 */
   }
@@ -574,6 +597,14 @@ function showSettingsOverlay() {
       `<input type="range" id="set-goal" min="${TARGET_SCORE_MIN}" max="${TARGET_SCORE_MAX}" step="${TARGET_SCORE_STEP}" value="${getTargetScore()}">` +
       `</div>` +
       `<div class="setting-row">` +
+      `<label>AI思考時間</label>` +
+      `<span class="setting-radios">` +
+      `<label><input type="radio" name="set-ai-delay" value="short" ${settings.aiDelayKey === 'short' ? 'checked' : ''}> 短い</label>` +
+      `<label><input type="radio" name="set-ai-delay" value="medium" ${settings.aiDelayKey === 'medium' ? 'checked' : ''}> やや長い</label>` +
+      `<label><input type="radio" name="set-ai-delay" value="long" ${settings.aiDelayKey === 'long' ? 'checked' : ''}> 長い</label>` +
+      `</span>` +
+      `</div>` +
+      `<div class="setting-row">` +
       `<label>サウンドエフェクト</label>` +
       `<label><input type="checkbox" id="set-sound" ${isSoundEnabled() ? 'checked' : ''}> 有効</label>` +
       `</div>` +
@@ -593,6 +624,14 @@ function showSettingsOverlay() {
     document.getElementById('set-goal-label').textContent = String(v);
     dom.targetScore.textContent = String(v); // ヘッダーの表示も即更新
   });
+  for (const radio of document.querySelectorAll('input[name="set-ai-delay"]')) {
+    radio.addEventListener('change', () => {
+      if (radio.checked) {
+        settings.aiDelayKey = radio.value;
+        saveAiDelaySetting(radio.value); // localStorage に永続化
+      }
+    });
+  }
   const soundCb = document.getElementById('set-sound');
   soundCb.addEventListener('change', () => {
     setSoundEnabled(soundCb.checked);
@@ -1123,7 +1162,8 @@ class Controller {
   }
 
   randomDelay() {
-    return AI_DELAY_MIN + Math.random() * (AI_DELAY_MAX - AI_DELAY_MIN);
+    const [min, max] = AI_DELAY_PRESETS[settings.aiDelayKey];
+    return min + Math.random() * (max - min);
   }
 }
 
@@ -1253,6 +1293,7 @@ function init() {
   }
   initSound(); // サウンドマスタースイッチを読み込む（localStorage）
   loadTargetScoreSetting(); // ゴール点数を読み込む（localStorage）
+  loadAiDelaySetting(); // AI思考時間を読み込む（localStorage）
   preloadCardImages(); // カード画像をプリロード（初表示の白フラッシュ防止）
   dom.targetScore.textContent = String(getTargetScore());
   document.getElementById('btn-sound').addEventListener('click', toggleSound);
