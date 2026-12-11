@@ -24,6 +24,34 @@ function cardSrc(card) {
   return cardImageSrc(card.suit, card.rank);
 }
 
+// Blob URL キャッシュ: プリロードした画像をメモリ上に保持する。
+// GitHub Pages は Cache-Control: max-age=600（10分）のため、経過後は
+// 再検証のネットワーク往復待ちに <img> が空になり下層の CSS 描画が見えてしまう
+// （CSS→PNG のちらつき）。Blob URL なら HTTP キャッシュを迂回して即時表示できる。
+const cardImageBlobs = new Map(); // 正規URL -> objectURL
+
+/**
+ * カード画像を事前読み込みし、Blob URL としてメモリに保持する。
+ * 失敗時は黙って無視（描画は従来どおり正規URLにフォールバックする）。
+ * @param {string} src cardImageSrc が返す正規パス
+ */
+export function preloadCardImage(src) {
+  if (cardImageBlobs.has(src)) return Promise.resolve();
+  return fetch(src)
+    .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+    .then((blob) => {
+      cardImageBlobs.set(src, URL.createObjectURL(blob));
+    })
+    .catch(() => {
+      /* ネットワーク失敗时无視。再プリロード（画面切替等）で再試行される */
+    });
+}
+
+/** キャッシュ済みなら Blob URL、なければ元の URL を返す。 */
+function displaySrc(src) {
+  return cardImageBlobs.get(src) ?? src;
+}
+
 /**
  * カードの DOM 要素を作る。
  * @param {{suit:number, rank:number}} card
@@ -71,7 +99,7 @@ export function createCardElement(card, opts = {}) {
   // 数値カード（.num）の画像だけ CSS で非表示になり、上の CSS 描画が見える。
   const img = document.createElement('img');
   img.className = 'card-face';
-  img.src = cardSrc(card);
+  img.src = displaySrc(cardSrc(card));
   img.alt = `${label}${suitChar}`;
   img.draggable = false;
   el.appendChild(img);
@@ -95,7 +123,7 @@ export function cardHtml(card) {
   return (
     `<div class="${cls}">` +
     `${corner('tl')}<div class="card-pip">${suitChar}</div>${corner('br')}` +
-    `<img class="card-face" src="${cardSrc(card)}" alt="${label}${suitChar}" draggable="false">` +
+    `<img class="card-face" src="${displaySrc(cardSrc(card))}" alt="${label}${suitChar}" draggable="false">` +
     `</div>`
   );
 }

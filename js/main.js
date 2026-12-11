@@ -20,7 +20,7 @@ import { lockDrawCount, nextSeat, canDubon as handCanDubon } from './core/rules.
 import { createAtsu } from './ai/aiAtsu.js';
 import { createShizuka } from './ai/aiShizuka.js';
 import { createPom } from './ai/aiPom.js';
-import { createCardElement, createFaceDownCard, cardHtml, rankLabel, cardImageSrc } from './ui/cards.js';
+import { createCardElement, createFaceDownCard, cardHtml, rankLabel, cardImageSrc, preloadCardImage } from './ui/cards.js';
 import { pickLine } from './ui/dialogue.js';
 import {
   initSound,
@@ -105,7 +105,9 @@ function saveAiDelaySetting(key) {
 }
 
 // ---------- カード画像のプリロード ----------
-// 初表示時の白フラッシュ防止用に起動時へ読み込む。
+// 初表示時の白フラッシュ防止用に起動時へ読み込む。fetch→Blob URL としてメモリ保持する
+// （js/ui/cards.js の cardImageBlobs）。HTTP キャッシュ失効（GitHub Pages は max-age=600）
+// 後も再検証往復待ちの CSS→PNG ちらつきが出ないようにするため。
 // モバイル（max-width:640px、css/style.css と同じ閾値）では絵札（J/Q/K）12枚のみ、
 // デスクトップでは全52枚。モバイル→デスクトップへの切替（画面回転等）でも数値札を補完読み込みする。
 const preloadedCardSrcs = new Set();
@@ -119,8 +121,7 @@ function preloadCardImages() {
       const src = cardImageSrc(suit, rank);
       if (preloadedCardSrcs.has(src)) continue;
       preloadedCardSrcs.add(src);
-      const im = new Image();
-      im.src = src; // ブラウザが取得してキャッシュする
+      preloadCardImage(src); // メモリへ Blob URL として保持（失敗時は無視・従来どおりURL描画にフォールバック）
     }
   }
 }
